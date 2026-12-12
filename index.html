@@ -89,6 +89,7 @@ body.locked .bar,body.locked .grid,body.locked #upBtn{display:none}
 .drop{position:fixed;top:0;right:0;bottom:0;left:0;z-index:30;display:grid;place-items:center;background:rgba(196,43,18,.9);color:#fff;font-size:40px;font-size:clamp(24px,4vw,40px);font-weight:800;pointer-events:none}
 </style>
 <main id="grid" class="grid" aria-label="Images"></main>
+<button id="fsx" class="fsx hide" type="button">Exit full screen</button>
 <div id="drop" class="drop hide"><p>Drop images to add them</p></div>
 
 <style>
@@ -101,7 +102,7 @@ body.viewing header,body.viewing .bar,body.viewing .gate,body.viewing .grid{disp
 .pos{font-size:14px;color:var(--mute);white-space:nowrap}
 .edbody{display:grid;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
 .stage{position:relative;position:sticky;top:0;height:calc(100vh - 66px);min-height:300px;overflow:auto;background:repeating-conic-gradient(var(--plate) 0 25%,var(--bg) 0 50%) 0 0/24px 24px}
-.stage:fullscreen{background-color:var(--bg)}
+.fsx{position:fixed;bottom:16px;right:16px;z-index:40;box-shadow:0 2px 12px rgba(0,0,0,.3)}
 .box{position:relative;min-width:100%;min-height:100%}
 #pic{position:absolute;left:50%;top:50%;max-width:none;transform:translate(-50%,-50%) rotate(var(--r,0deg));box-shadow:0 2px 18px rgb(0 0 0/.18)}
 #pic.spin{animation:sp 1.4s cubic-bezier(.55,0,.25,1)}
@@ -524,7 +525,7 @@ function open(id){
   edImgP.catch(()=>{if(ed&&ed.id===x.id)msg("Couldn't load the full-size image. Check your connection.")});
   $('ed').classList.remove('hide');document.body.classList.add('viewing');window.scrollTo(0,0);
   $('del').textContent='Delete';
-  $('full').classList.toggle('hide',!document.fullscreenEnabled);
+  $('full').classList.toggle('hide',!(document.fullscreenEnabled||document.webkitFullscreenEnabled));
   msg('');sync();
   if(!$('ed').contains(document.activeElement))$('close').focus();
 }
@@ -532,7 +533,6 @@ function closeEd(){
   if(!ed)return;
   if(ed.kind==='cloud')flush(ed.id);
   ed=null;$('ed').classList.add('hide');document.body.classList.remove('viewing');
-  if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
   render();
   const c=lastId&&grid.querySelector(`[data-id="${CSS.escape(lastId)}"]`);if(c)try{c.focus({preventScroll:true})}catch(e){}
   window.scrollTo(0,backY);
@@ -569,9 +569,19 @@ $('wt').addEventListener('change',commit);
 $('undo').addEventListener('click',undo);
 $('spin').addEventListener('click',()=>{pic.classList.remove('spin');void pic.offsetWidth;pic.classList.add('spin')});
 pic.addEventListener('animationend',()=>pic.classList.remove('spin'));
-$('full').addEventListener('click',()=>{
-  try{(document.fullscreenElement?document.exitFullscreen():stage.requestFullscreen()).catch(()=>msg("Full screen isn't allowed here."))}catch(e){msg("Full screen isn't allowed here.")}
-});
+const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement||null;
+function fsToggle(){
+  try{
+    let p;
+    if(fsEl())p=(document.exitFullscreen||document.webkitExitFullscreen).call(document);
+    else{const r=document.documentElement;p=(r.requestFullscreen||r.webkitRequestFullscreen).call(r)}
+    if(p&&p.catch)p.catch(()=>msg("Full screen isn't allowed here."));
+  }catch(e){msg("Full screen isn't allowed here.")}
+}
+function fsSync(){const on=!!fsEl();$('full').textContent=on?'Exit full screen':'Full screen';$('fsx').classList.toggle('hide',!on)}
+$('full').addEventListener('click',fsToggle);
+$('fsx').addEventListener('click',fsToggle);
+document.addEventListener('fullscreenchange',fsSync);document.addEventListener('webkitfullscreenchange',fsSync);
 
 function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error("the image couldn't be loaded"));i.src=src})}
 async function bake(x){
@@ -618,7 +628,7 @@ $('del').addEventListener('click',async()=>{
 document.addEventListener('keydown',e=>{
   if(!ed)return;
   const t=e.target,typing=t.tagName==='INPUT'&&t.type!=='range';
-  if(e.key==='Escape'){if(!document.fullscreenElement)closeEd();return}
+  if(e.key==='Escape'){if(!fsEl())closeEd();return}
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!typing){e.preventDefault();undo();return}
   if(typing||t.type==='range'||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key==='ArrowLeft'){e.preventDefault();nav(-1)}
