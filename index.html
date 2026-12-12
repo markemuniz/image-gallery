@@ -31,10 +31,19 @@ header h1{margin:0 auto 0 0;font-size:clamp(32px,5vw,48px);line-height:1.05;font
 .cnt{font-size:15px;opacity:.9}
 .up{background:#fff;color:#141414;border-color:#fff}
 .up:hover{border-color:#141414}
+.out{background:transparent;color:#fff;border-color:rgb(255 255 255/.6)}.out:hover{border-color:#fff}
+body.locked .bar,body.locked .grid,body.locked #upBtn{display:none}
+.gate{padding:56px max(16px,calc(50% - 604px)) 72px}
+.gate div{max-width:520px}
+.gate h2{font-size:clamp(28px,4vw,40px);line-height:1.1;margin:0 0 12px;font-weight:800}
+.gate p{color:var(--mute);margin:0 0 24px;font-size:17px}
+.gate button{min-height:48px;padding:0 22px;font-size:16px}
 </style>
 <header>
   <h1>Image gallery</h1>
   <span id="count" class="cnt"></span>
+  <span id="who" class="cnt"></span>
+  <button id="signOut" class="out hide" type="button">Sign out</button>
   <button id="upBtn" class="up" type="button">Upload images</button>
   <input type="file" id="file" accept="image/*" multiple hidden>
 </header>
@@ -49,10 +58,18 @@ header h1{margin:0 auto 0 0;font-size:clamp(32px,5vw,48px);line-height:1.05;font
 .note button{min-height:32px;padding:0 10px;font-size:13px}
 .sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
 </style>
+<section id="gate" class="gate"><div>
+  <h2 id="gateT">Loading…</h2>
+  <p id="gateP"></p>
+  <button id="gateIn" class="pri hide" type="button">Sign in with Google</button>
+  <button id="gateOut" class="hide" type="button">Sign out</button>
+</div></section>
+
 <section class="bar">
   <label><span class="sr">Search images by name</span><input id="q" type="search" placeholder="Search by name"></label>
   <label class="zoom">Thumbnail size <input id="zoom" type="range" min="120" max="420" value="230"></label>
   <p id="sampleNote" class="note hide">Sample images, shown until you add your own. <button id="hideSamples" type="button">Hide samples</button></p>
+  <p id="oldNote" class="note hide"><span><span id="oldN"></span> saved only in this browser from before.</span> <button id="moveOld" type="button">Move them to your online gallery</button></p>
   <p id="status" class="status" role="status"></p>
 </section>
 
@@ -168,7 +185,7 @@ const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;'
 const grid=$('grid'),stage=$('stage'),box=$('box'),pic=$('pic');
 let samplesOff=false;
 let items=[],local=[],ed=null,base=null,hist=[],lastId=null,rq=0,delArm=false,delT=0;
-const timers={};let chain=Promise.resolve();
+const timers={},dirty=new Map();let chain=Promise.resolve();
 const rid=()=>Math.random().toString(36).slice(2,10);
 const status=t=>{$('status').textContent=t};
 const msg=t=>{$('msg').textContent=t};
@@ -178,7 +195,7 @@ const turn=(r,d)=>((r%360)+d+720)%360;
 const dims=x=>[Math.max(1,Math.round(x.w*x.scale/100)),Math.max(1,Math.round(x.h*x.scale/100))];
 const bound=(w,h,deg)=>{const r=deg*Math.PI/180,c=Math.abs(Math.cos(r)),s=Math.abs(Math.sin(r));return[Math.round(w*c+h*s),Math.round(w*s+h*c)]};
 const pct=s=>(Math.round(s*10)/10)+'%';
-const srcOf=x=>x.src||'';
+const gridSrc=x=>x.kind==='cloud'?(x.thumb||''):(x.src||'');
 const stem=n=>(String(n).replace(/\.[a-z0-9]{2,5}$/i,'').replace(/[\\/:*?"<>|]+/g,'-').trim()||'image');
 const snap=x=>({rot:x.rot,scale:x.scale,name:x.name,fx:x.fx,det:x.det,wt:x.wt,bd:x.bd});
 const FX={fx:'',det:50,wt:2,bd:'green'};
@@ -255,7 +272,7 @@ async function pump(){
     const x=tq.shift(),k=fxKey(x),cur=find(x.id);
     if(!cur||fxKey(cur)!==k||thumbs.has(k))continue;
     try{
-      const img=await loadImg(srcOf(x)),s=Math.min(1,420/Math.max(x.w,x.h));
+      const img=await loadImg(gridSrc(x)),s=Math.min(1,420/Math.max(x.w,x.h));
       const cv=chalk(img,Math.max(1,Math.round(x.w*s)),Math.max(1,Math.round(x.h*s)),x);
       const b=await new Promise(r=>cv.toBlob(r,'image/png'));
       thumbs.set(k,b?URL.createObjectURL(b):'');
@@ -266,37 +283,147 @@ async function pump(){
   tBusy=false;
 }
 
-/* storage: images are kept in this browser (IndexedDB) */
-let idb=null;
-const canUp=()=>true,canCopy=()=>true;
-const META=x=>({id:x.id,name:x.name,type:x.type,w:x.w,h:x.h,rot:x.rot,scale:x.scale,fx:x.fx,det:x.det,wt:x.wt,bd:x.bd,at:x.at});
-const tx=(st,mode,fn)=>new Promise((res,rej)=>{const t=idb.transaction(st,mode),r=fn(t.objectStore(st));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)});
-const openIdb=()=>new Promise(res=>{try{const r=indexedDB.open('image-gallery',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('meta',{keyPath:'id'});d.createObjectStore('files')};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);r.onblocked=()=>res(null)}catch(e){res(null)}});
-const clean=m=>({...FX,...m,fx:m.fx==='chalk'?'chalk':'',bd:m.bd==='black'?'black':'green',det:Math.min(100,Math.max(0,isFinite(+m.det)?+m.det:50)),wt:Math.min(4,Math.max(1,+m.wt||2)),name:String(m.name||'Untitled').slice(0,200),type:String(m.type||''),w:Math.max(1,+m.w||1),h:Math.max(1,+m.h||1),rot:normR(+m.rot||0),scale:clampS(+m.scale||100),at:+m.at||0});
-const loadedP=openIdb().then(async d=>{
-  idb=d;
-  if(!d){status("This browser won't let the page save images, so anything you add stays until you close the tab.");return}
-  try{
-    const metas=await tx('meta','readonly',s=>s.getAll()),out=[];
-    for(const m of metas){const b=await tx('files','readonly',s=>s.get(m.id));if(b)out.push({...clean(m),kind:'saved',src:URL.createObjectURL(b)})}
-    items=out.sort((a,b)=>b.at-a.at);
-    if(items.length)samplesOff=true;
-  }catch(e){status("Couldn't load your saved images.")}
-  render();
-});
-async function store(blob,meta){
-  await tx('files','readwrite',s=>s.put(blob,meta.id));
-  await tx('meta','readwrite',s=>s.put(META(meta)));
-  items.unshift({...meta,kind:'saved',src:URL.createObjectURL(blob)});
-  try{if(navigator.storage&&navigator.storage.persist)navigator.storage.persist().catch(()=>{})}catch(e){}
+/* cloud storage: Firebase (Google sign-in + Firestore) */
+const OWNER='mark.muniz@thetravelagency.co';
+const FB='https://www.gstatic.com/firebasejs/13.5.0/';
+const CFG={apiKey:"AIzaSyB5SYNP9hbFACAgpKAYVFYfsedjNlywBuU",authDomain:"image-gallery-ab1c4.firebaseapp.com",projectId:"image-gallery-ab1c4",storageBucket:"image-gallery-ab1c4.firebasestorage.app",messagingSenderId:"250262056114",appId:"1:250262056114:web:039279d55597a4cb996dab"};
+const MAXSIDE=2500,KEEP=2.5*1048576,PART=900000;
+let F=null,A=null,fdb=null,auth=null,user=null,unsub=null,loaded=false;
+const fullCache=new Map();
+const canUp=()=>!!user,canCopy=()=>!!user;
+const clean=m=>({...FX,...m,fx:m.fx==='chalk'?'chalk':'',bd:m.bd==='black'?'black':'green',det:Math.min(100,Math.max(0,isFinite(+m.det)?+m.det:50)),wt:Math.min(4,Math.max(1,+m.wt||2)),name:String(m.name||'Untitled').slice(0,200),type:String(m.type||''),thumb:typeof m.thumb==='string'&&m.thumb.startsWith('data:image/')?m.thumb:'',w:Math.max(1,+m.w||1),h:Math.max(1,+m.h||1),rot:normR(+m.rot||0),scale:clampS(+m.scale||100),at:+m.at||0});
+function gate(state){
+  const g=$('gate'),T={
+    loading:['Loading…','',0],
+    out:['Sign in to see your gallery','Your photos are saved online, so they show up on any computer once you sign in with Google.',1],
+    wrong:['This gallery is private',"You're signed in with a different Google account. Sign out and use mark.muniz@thetravelagency.co.",2],
+    error:["Couldn't connect","The gallery couldn't reach its online storage. Check your internet connection and reload the page.",0]
+  }[state];
+  document.body.classList.toggle('locked',state!=='in');
+  g.classList.toggle('hide',state==='in');
+  $('signOut').classList.toggle('hide',!user);
+  $('who').textContent=user&&user.email?user.email:'';
+  if(!T)return;
+  $('gateT').textContent=T[0];$('gateP').textContent=T[1];
+  $('gateIn').classList.toggle('hide',T[2]!==1);$('gateOut').classList.toggle('hide',T[2]!==2);
 }
-function queue(id){clearTimeout(timers[id]);timers[id]=setTimeout(()=>flush(id),400)}
+gate('loading');
+(async()=>{
+  const [ap,au,st]=await Promise.all([import(FB+'firebase-app.js'),import(FB+'firebase-auth.js'),import(FB+'firebase-firestore.js')]);
+  const app=ap.initializeApp(CFG);
+  try{fdb=st.initializeFirestore(app,{localCache:st.persistentLocalCache({tabManager:st.persistentMultipleTabManager()})})}catch(e){fdb=st.getFirestore(app)}
+  F=st;A=au;auth=au.getAuth(app);
+  au.onAuthStateChanged(auth,u=>{user=u;onUser()});
+})().catch(()=>gate('error'));
+async function signIn(){
+  const p=new A.GoogleAuthProvider();p.setCustomParameters({prompt:'select_account',login_hint:OWNER});
+  try{await A.signInWithPopup(auth,p)}
+  catch(e){if(e&&/popup-blocked|operation-not-supported/.test(e.code||''))A.signInWithRedirect(auth,p);else if(!/popup-closed|cancelled-popup/.test((e&&e.code)||''))$('gateP').textContent="Sign-in didn't work ("+((e&&e.code)||'error')+'). Try again.'}
+}
+$('gateIn').addEventListener('click',signIn);
+for(const b of [$('signOut'),$('gateOut')])b.addEventListener('click',()=>{closeEd();A.signOut(auth)});
+function onUser(){
+  if(unsub){unsub();unsub=null}
+  items=[];loaded=false;
+  if(!user){gate('out');render();return}
+  if((user.email||'').toLowerCase()!==OWNER){gate('wrong');render();return}
+  gate('in');subscribe();checkOld();render();
+}
+function subscribe(){
+  status('Loading your images…');
+  const lt=setTimeout(()=>{if(!loaded)status("Can't reach your gallery yet. Still trying…")},10000);
+  unsub=F.onSnapshot(F.query(F.collection(fdb,'images'),F.orderBy('at','desc')),s=>{
+    if(!s.metadata.fromCache&&!loaded){loaded=true;clearTimeout(lt);if(/Loading|Still trying/.test($('status').textContent))status('')}
+    items=s.docs.map(d=>({...clean(d.data()),id:d.id,kind:'cloud'}));
+    for(const x of items){const p=dirty.get(x.id);if(p)Object.assign(x,p)}
+    if(items.length)samplesOff=true;
+    if(ed&&ed.kind==='cloud'&&!s.metadata.fromCache&&!items.some(x=>x.id===ed.id))closeEd();
+    render();
+  },e=>{clearTimeout(lt);loaded=true;status("Couldn't load your gallery ("+((e&&e.code)||'error')+'). Reload the page to try again.')});
+}
+function queue(id){clearTimeout(timers[id]);timers[id]=setTimeout(()=>flush(id),500)}
 function flush(id){
   clearTimeout(timers[id]);delete timers[id];
-  const it=items.find(x=>x.id===id);if(!idb||!it)return;
-  const m=META(it);
-  chain=chain.then(()=>tx('meta','readwrite',s=>s.put(m))).catch(()=>(ed?msg:status)("Couldn't save that change."));
+  if(!fdb||!dirty.has(id))return;
+  chain=chain.then(async()=>{
+    const p=dirty.get(id);if(!p)return;
+    try{await F.updateDoc(F.doc(fdb,'images',id),{...p});if(dirty.get(id)===p)dirty.delete(id)}
+    catch(e){dirty.delete(id);(ed?msg:status)("Couldn't save that change. Try again.")}
+  });
 }
+const toBlob=(c,t,q)=>new Promise((res,rej)=>c.toBlob(b=>b?res(b):rej(new Error("the browser couldn't encode it")),t,q));
+function flat(img,w,h){const c=document.createElement('canvas');c.width=w;c.height=h;const g=c.getContext('2d');g.fillStyle='#fff';g.fillRect(0,0,w,h);g.imageSmoothingQuality='high';g.drawImage(img,0,0,w,h);return c}
+async function prep(file){
+  const u=URL.createObjectURL(file);
+  try{
+    let img;try{img=await loadImg(u)}catch(e){throw new Error('unreadable')}
+    const w=img.naturalWidth||1,h=img.naturalHeight||1,s=Math.min(1,MAXSIDE/Math.max(w,h));
+    let blob=file,type=file.type,W=w,H=h;
+    if(s<1||file.size>KEEP||!/^image\/(jpeg|png|webp|gif)$/.test(file.type)){
+      W=Math.max(1,Math.round(w*s));H=Math.max(1,Math.round(h*s));
+      blob=await toBlob(flat(img,W,H),'image/jpeg',.88);type='image/jpeg';
+    }
+    const t=Math.min(1,480/Math.max(w,h));
+    const thumb=flat(img,Math.max(1,Math.round(w*t)),Math.max(1,Math.round(h*t))).toDataURL('image/jpeg',.8);
+    return{blob,type,w:W,h:H,thumb};
+  }finally{URL.revokeObjectURL(u)}
+}
+async function addOne(file,extra){
+  const p=await prep(file);
+  const meta={rot:0,scale:100,...FX,at:Date.now(),...(extra||{}),name:String(file.name||'image').slice(0,200),type:p.type,w:p.w,h:p.h,thumb:p.thumb};
+  const u8=new Uint8Array(await p.blob.arrayBuffer()),n=Math.max(1,Math.ceil(u8.length/PART));
+  const id=F.doc(F.collection(fdb,'images')).id,b=F.writeBatch(fdb);
+  for(let i=0;i<n;i++)b.set(F.doc(fdb,'images',id,'parts',String(i)),{d:F.Bytes.fromUint8Array(u8.slice(i*PART,(i+1)*PART))});
+  b.set(F.doc(fdb,'images',id),{...meta,parts:n,bytes:u8.length});
+  await b.commit();
+  fullCache.set(id,URL.createObjectURL(p.blob));
+  return id;
+}
+async function fullSrc(x){
+  if(x.kind!=='cloud')return x.src;
+  if(fullCache.has(x.id))return fullCache.get(x.id);
+  const s=await F.getDocs(F.collection(fdb,'images',x.id,'parts'));
+  if(s.empty)throw new Error('missing');
+  const ps=s.docs.slice().sort((a,b)=>+a.id-+b.id).map(d=>d.data().d.toUint8Array());
+  const u=URL.createObjectURL(new Blob(ps,{type:x.type||'image/jpeg'}));
+  fullCache.set(x.id,u);return u;
+}
+async function removeCloud(x){
+  const s=await F.getDocs(F.collection(fdb,'images',x.id,'parts')),b=F.writeBatch(fdb);
+  s.forEach(d=>b.delete(d.ref));b.delete(F.doc(fdb,'images',x.id));
+  await b.commit();
+  const u=fullCache.get(x.id);if(u){URL.revokeObjectURL(u);fullCache.delete(x.id)}
+}
+
+/* photos saved in this browser by the earlier version: offer to move them online */
+let old=null;
+const openOld=()=>new Promise(res=>{try{const r=indexedDB.open('image-gallery',1);r.onupgradeneeded=()=>{const d=r.result;d.createObjectStore('meta',{keyPath:'id'});d.createObjectStore('files')};r.onsuccess=()=>res(r.result);r.onerror=()=>res(null);r.onblocked=()=>res(null)}catch(e){res(null)}});
+const otx=(st,mode,fn)=>new Promise((res,rej)=>{const t=old.transaction(st,mode),r=fn(t.objectStore(st));t.oncomplete=()=>res(r&&r.result);t.onerror=()=>rej(t.error);t.onabort=()=>rej(t.error)});
+async function checkOld(){
+  try{
+    if(indexedDB.databases){const l=await indexedDB.databases();if(!l.some(d=>d.name==='image-gallery'))return}
+    old=old||await openOld();if(!old)return;
+    const n=(await otx('meta','readonly',s=>s.getAll())).length;
+    $('oldN').textContent=n+(n===1?' image is':' images are');
+    $('oldNote').classList.toggle('hide',!n);
+  }catch(e){}
+}
+$('moveOld').addEventListener('click',async()=>{
+  if(!old||!user)return;
+  const b=$('moveOld');b.disabled=true;
+  const metas=await otx('meta','readonly',s=>s.getAll());let n=0,bad=0;
+  for(const m of metas){
+    n++;status(`Moving ${n} of ${metas.length} to your online gallery…`);
+    try{
+      const blob=await otx('files','readonly',s=>s.get(m.id));if(!blob)throw 0;
+      const c=clean(m);
+      await addOne(new File([blob],c.name,{type:m.type||blob.type}),{rot:c.rot,scale:c.scale,fx:c.fx,det:c.det,wt:c.wt,bd:c.bd,at:c.at});
+      await otx('files','readwrite',s=>s.delete(m.id));await otx('meta','readwrite',s=>s.delete(m.id));
+    }catch(e){bad++}
+  }
+  b.disabled=false;status(bad?`Moved ${metas.length-bad}; ${bad} couldn't be moved. Try again.`:'All done. Those images are online now.');
+  checkOld();
+});
 
 /* gallery */
 const all=()=>[...local,...items,...samples];
@@ -307,8 +434,8 @@ function card(x){
   const r=x.rot*Math.PI/180,c=Math.abs(Math.cos(r)),s=Math.abs(Math.sin(r));
   const a=x.w>=x.h?1:x.w/x.h,b=x.w>=x.h?x.h/x.w:1,k=1/Math.max(a*c+b*s,a*s+b*c);
   const [W,H]=dims(x);
-  let src=srcOf(x);if(x.fx==='chalk'){const t=thumbOf(x);if(t)src=t}
-  return `<button class="card" type="button" data-id="${esc(x.id)}"><span class="plate"><img src="${esc(src)}" alt="${esc(x.name)}" loading="lazy" style="transform:rotate(${x.rot}deg) scale(${k.toFixed(4)})"></span><span class="cap"><b>${esc(x.name)}</b><small>${W} × ${H} px${x.rot%360?` · ${x.rot}°`:''}${x.fx==='chalk'?' · chalk lines':''}${x.kind==='local'?' · this tab only':''}</small></span></button>`;
+  let src=gridSrc(x);if(x.fx==='chalk'){const t=thumbOf(x);if(t)src=t}
+  return `<button class="card" type="button" data-id="${esc(x.id)}"><span class="plate"><img src="${esc(src)}" alt="${esc(x.name)}" loading="lazy" style="transform:rotate(${x.rot}deg) scale(${k.toFixed(4)})"></span><span class="cap"><b>${esc(x.name)}</b><small>${W} × ${H} px${x.rot%360?` · ${x.rot}°`:''}${x.fx==='chalk'?' · chalk lines':''}</small></span></button>`;
 }
 function render(){
   rq=0;
@@ -328,21 +455,18 @@ grid.addEventListener('error',e=>{if(e.target.tagName==='IMG'){const p=e.target.
 /* uploading */
 function measure(file){return new Promise((res,rej)=>{const u=URL.createObjectURL(file),i=new Image();i.onload=()=>{res({w:i.naturalWidth||1,h:i.naturalHeight||1});URL.revokeObjectURL(u)};i.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('unreadable'))};i.src=u})}
 async function addFiles(list){
-  const fs=[...list].filter(f=>/^image\//.test(f.type));
-  if(!fs.length){status('Those files are not images.');return}
-  status('Adding…');
-  await loadedP;
+  const fl=[...list].filter(f=>/^image\//.test(f.type));
+  if(!fl.length){status('Those files are not images.');return}
+  if(!user||!fdb){status('Sign in first to add images.');return}
   const bad=[];let n=0,ok=0;
-  for(const f of fs){
-    n++;status(`Adding ${n} of ${fs.length}…`);
-    let d;try{d=await measure(f)}catch(e){bad.push(f.name+" (this browser can't open that file type)");continue}
-    const meta={id:'i'+Date.now().toString(36)+rid(),name:f.name.slice(0,200),type:f.type,w:d.w,h:d.h,rot:0,scale:100,...FX,at:Date.now()};
-    if(idb){try{await store(f,meta);ok++}catch(e){bad.push(f.name+(e&&e.name==='QuotaExceededError'?' (browser storage is full)':''))}}
-    else{local.unshift({...meta,kind:'local',src:URL.createObjectURL(f)});ok++}
+  for(const f of fl){
+    n++;status(`Uploading ${n} of ${fl.length}…`);
+    try{await addOne(f);ok++}
+    catch(e){bad.push(f.name+(e&&e.message==='unreadable'?" (this browser can't open that file type)":e&&e.code?' ('+e.code+')':''))}
   }
   if(ok)samplesOff=true;
   render();
-  status((ok?`Added ${ok} image${ok===1?'':'s'}${idb?'':', kept in this tab only'}. `:'')+(bad.length?`Couldn't add: ${bad.join(', ')}.`:''));
+  status((ok?`Added ${ok} image${ok===1?'':'s'}. `:'')+(bad.length?`Couldn't add: ${bad.join(', ')}.`:''));
 }
 $('upBtn').addEventListener('click',()=>$('file').click());
 $('file').addEventListener('change',e=>{addFiles(e.target.files);e.target.value=''});
@@ -392,11 +516,11 @@ function sync(){
   $('pos').textContent=i>=0?`${i+1} of ${S.length}`:'';
   $('prev').disabled=$('next').disabled=S.length<2;
 }
-let edImgP=null,lastFx=null,fxT=0,prevUrl='';
+let edImgP=null,lastFx=null,fxT=0,prevUrl='',edFull='';
 function refreshFx(){
   const k=ed.fx==='chalk'?fxKey(ed):'';
   if(k===lastFx)return;lastFx=k;clearTimeout(fxT);
-  if(!k){pic.src=srcOf(ed);return}
+  if(!k){pic.src=edFull||gridSrc(ed);return}
   const id=ed.id;
   fxT=setTimeout(async()=>{
     try{
@@ -409,17 +533,18 @@ function refreshFx(){
 }
 function persist(){
   const it=find(ed.id);if(it)Object.assign(it,snap(ed));
-  if(ed.kind==='saved')queue(ed.id);
+  if(ed.kind==='cloud'){dirty.set(ed.id,snap(ed));queue(ed.id)}
 }
 function change(p){Object.assign(ed,p);sync();persist()}
 function commit(){const s=snap(ed);if(JSON.stringify(s)!==JSON.stringify(base)){hist.push(base);if(hist.length>60)hist.shift();base=s}$('undo').disabled=!hist.length}
 function undo(){if(!ed||!hist.length)return;base=hist.pop();Object.assign(ed,base);sync();persist()}
 function open(id){
   const x=find(id);if(!x)return;
-  if(ed&&ed.kind==='saved')flush(ed.id);
+  if(ed&&ed.kind==='cloud')flush(ed.id);
   ed={...x};base=snap(ed);hist=[];lastId=id;delArm=false;clearTimeout(delT);
-  pic.classList.remove('spin');pic.alt=x.name;lastFx=null;edImgP=loadImg(srcOf(x));edImgP.catch(()=>{});
-  if(x.fx!=='chalk')pic.src=srcOf(x);
+  pic.classList.remove('spin');pic.alt=x.name;lastFx=null;edFull='';pic.src=gridSrc(x);
+  edImgP=fullSrc(x).then(u=>{if(ed&&ed.id===x.id){edFull=u;if(ed.fx!=='chalk')pic.src=u}return loadImg(u)});
+  edImgP.catch(()=>{if(ed&&ed.id===x.id)msg("Couldn't load the full-size image. Check your connection.")});
   $('ed').classList.remove('hide');document.body.style.overflow='hidden';
   $('del').textContent='Delete';
   $('full').classList.toggle('hide',!document.fullscreenEnabled);
@@ -428,7 +553,7 @@ function open(id){
 }
 function closeEd(){
   if(!ed)return;
-  if(ed.kind==='saved')flush(ed.id);
+  if(ed.kind==='cloud')flush(ed.id);
   ed=null;$('ed').classList.add('hide');document.body.style.overflow='';
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
   render();
@@ -472,7 +597,7 @@ $('full').addEventListener('click',()=>{
 
 function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error("the image couldn't be loaded"));i.src=src})}
 async function bake(x){
-  const img=await loadImg(srcOf(x)),[w,h]=dims(x),[W,H]=bound(w,h,x.rot);
+  const img=await loadImg(await fullSrc(x)),[w,h]=dims(x),[W,H]=bound(w,h,x.rot);
   if(W*H>16e6)throw new Error('that size is too large to save. Bring it under about 16 megapixels');
   const cv=document.createElement('canvas');cv.width=W;cv.height=H;
   const g=cv.getContext('2d');g.imageSmoothingQuality='high';
@@ -492,13 +617,11 @@ $('dl').addEventListener('click',async()=>{
   }catch(e){msg("Couldn't download: "+((e&&e.message)||e))}
 });
 $('copy').addEventListener('click',async()=>{
-  if(!ed)return;msg('Saving a copy…');
+  if(!ed||!user)return;msg('Saving a copy…');
   try{
     const r=await bake(ed),nm=`${stem(ed.name)}-edited.${r.ext}`;
-    const meta={id:'i'+Date.now().toString(36)+rid(),name:nm,type:r.type,w:r.W,h:r.H,rot:0,scale:100,...FX,at:Date.now()};
-    if(idb)await store(r.blob,meta);else local.unshift({...meta,kind:'local',src:URL.createObjectURL(r.blob)});
-    samplesOff=true;render();
-    msg(`Saved “${nm}” to the gallery.`);
+    await addOne(new File([r.blob],nm,{type:r.type}));
+    samplesOff=true;msg(`Saved “${nm}” to the gallery.`);
   }catch(e){msg("Couldn't save the copy: "+((e&&e.message)||e))}
 });
 $('del').addEventListener('click',async()=>{
@@ -507,7 +630,7 @@ $('del').addEventListener('click',async()=>{
   clearTimeout(delT);delArm=false;
   const x=ed,S=shown(),i=S.findIndex(y=>y.id===x.id),nx=S[i+1]||S[i-1];
   try{
-    if(x.kind==='saved'){clearTimeout(timers[x.id]);await tx('files','readwrite',s=>s.delete(x.id));await tx('meta','readwrite',s=>s.delete(x.id));items=items.filter(y=>y.id!==x.id);URL.revokeObjectURL(x.src)}
+    if(x.kind==='cloud'){clearTimeout(timers[x.id]);dirty.delete(x.id);await removeCloud(x);items=items.filter(y=>y.id!==x.id)}
     else if(x.kind==='local'){local=local.filter(y=>y.id!==x.id);URL.revokeObjectURL(x.src)}
     else{const k=samples.findIndex(y=>y.id===x.id);if(k>=0)samples.splice(k,1)}
   }catch(e){$('del').textContent='Delete';msg("Couldn't delete: "+((e&&e.message)||'try again'));return}
