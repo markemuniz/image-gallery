@@ -89,7 +89,6 @@ body.locked .bar,body.locked .grid,body.locked #upBtn{display:none}
 .drop{position:fixed;top:0;right:0;bottom:0;left:0;z-index:30;display:grid;place-items:center;background:rgba(196,43,18,.9);color:#fff;font-size:40px;font-size:clamp(24px,4vw,40px);font-weight:800;pointer-events:none}
 </style>
 <main id="grid" class="grid" aria-label="Images"></main>
-<button id="fsx" class="fsx hide" type="button">Exit full screen</button>
 <div id="drop" class="drop hide"><p>Drop images to add them</p></div>
 
 <style>
@@ -102,7 +101,13 @@ body.viewing header,body.viewing .bar,body.viewing .gate,body.viewing .grid{disp
 .pos{font-size:14px;color:var(--mute);white-space:nowrap}
 .edbody{display:grid;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
 .stage{position:relative;position:sticky;top:0;height:calc(100vh - 66px);min-height:300px;overflow:auto;background:repeating-conic-gradient(var(--plate) 0 25%,var(--bg) 0 50%) 0 0/24px 24px}
-.fsx{position:fixed;bottom:16px;right:16px;z-index:40;box-shadow:0 2px 12px rgba(0,0,0,.3)}
+.stage.fs{position:fixed;top:0;right:0;bottom:0;left:0;z-index:60;height:auto;min-height:0;background:#000}
+.fsbar{display:none;position:fixed;left:8px;right:8px;bottom:12px;z-index:61;flex-wrap:wrap;justify-content:center;align-items:center;padding:6px}
+.stage.fs .fsbar{display:flex}.stage.fs.bare .fsbar{display:none}
+.fsbar>*{margin:4px}
+.fsbar button{background:#262626;color:#fff;border:1px solid #555;min-width:52px;padding:0 14px}
+.fsbar button:hover{border-color:#fff}
+.fsbar span{color:#fff;background:#262626;border-radius:10px;padding:10px 12px;font-size:15px;white-space:nowrap}
 .box{position:relative;min-width:100%;min-height:100%}
 #pic{position:absolute;left:50%;top:50%;max-width:none;transform:translate(-50%,-50%) rotate(var(--r,0deg));box-shadow:0 2px 18px rgb(0 0 0/.18)}
 #pic.spin{animation:sp 1.4s cubic-bezier(.55,0,.25,1)}
@@ -136,7 +141,15 @@ body.viewing header,body.viewing .bar,body.viewing .gate,body.viewing .grid{disp
     <button id="close" type="button">Close</button>
   </div>
   <div class="edbody">
-    <div id="stage" class="stage"><div id="box" class="box"><img id="pic" alt=""></div></div>
+    <div id="stage" class="stage"><div id="box" class="box"><img id="pic" alt=""></div>
+      <div class="fsbar">
+        <button type="button" data-fr="-15">−15°</button><button type="button" data-fr="-1">−1°</button><button type="button" data-fr="1">+1°</button><button type="button" data-fr="15">+15°</button>
+        <span id="fsInfo"></span>
+        <button type="button" data-fz="-5">Smaller</button><button type="button" data-fz="5">Bigger</button>
+        <button type="button" id="fsChalk">Chalk lines</button>
+        <button type="button" id="fsHide">Hide buttons</button>
+        <button type="button" id="fsOut">Exit full screen</button>
+      </div></div>
     <aside class="ctl">
       <h2>Rotate</h2>
       <div class="row"><input id="rot" type="range" min="0" max="360" step="1" aria-label="Rotation in degrees"><input id="rotN" type="number" min="0" max="360" step="1" aria-label="Rotation in degrees, typed"><span>°</span></div>
@@ -465,10 +478,11 @@ $('hideSamples').addEventListener('click',()=>{samplesOff=true;render()});
 /* viewer and editor */
 function layout(){
   if(!ed)return;
-  const sw=Math.max(80,stage.clientWidth-40),sh=Math.max(80,stage.clientHeight-40);
-  const f=Math.min(1,sw/ed.w,sh/ed.h),dw=ed.w*f*ed.scale/100,dh=ed.h*f*ed.scale/100,[bw,bh]=bound(dw,dh,ed.rot);
+  const big=stage.classList.contains('fs'),pad=big?0:40;
+  const sw=Math.max(80,stage.clientWidth-pad),sh=Math.max(80,stage.clientHeight-pad);
+  const f=big?Math.min(sw/ed.w,sh/ed.h):Math.min(1,sw/ed.w,sh/ed.h),dw=ed.w*f*ed.scale/100,dh=ed.h*f*ed.scale/100,[bw,bh]=bound(dw,dh,ed.rot);
   pic.style.width=dw+'px';pic.style.height=dh+'px';
-  box.style.width=(bw+40)+'px';box.style.height=(bh+40)+'px';
+  box.style.width=(bw+pad)+'px';box.style.height=(bh+pad)+'px';
 }
 const ro=new ResizeObserver(layout);ro.observe(stage);
 function sync(){
@@ -486,7 +500,7 @@ function sync(){
   put($('det'),ed.det);put($('wt'),ed.wt);
   $('detL').textContent=ed.det<34?'Light':ed.det<67?'Medium':'Heavy';
   $('wtL').textContent=['Fine','Medium','Bold','Extra bold'][ed.wt-1];
-  refreshFx();
+  refreshFx();fsInfo();
   $('undo').disabled=!hist.length;
   const S=shown(),i=S.findIndex(x=>x.id===ed.id);
   $('pos').textContent=i>=0?`${i+1} of ${S.length}`:'';
@@ -531,6 +545,7 @@ function open(id){
 }
 function closeEd(){
   if(!ed)return;
+  if(fsOn)fsExit();
   if(ed.kind==='cloud')flush(ed.id);
   ed=null;$('ed').classList.add('hide');document.body.classList.remove('viewing');
   render();
@@ -570,18 +585,32 @@ $('undo').addEventListener('click',undo);
 $('spin').addEventListener('click',()=>{pic.classList.remove('spin');void pic.offsetWidth;pic.classList.add('spin')});
 pic.addEventListener('animationend',()=>pic.classList.remove('spin'));
 const fsEl=()=>document.fullscreenElement||document.webkitFullscreenElement||null;
-function fsToggle(){
-  try{
-    let p;
-    if(fsEl())p=(document.exitFullscreen||document.webkitExitFullscreen).call(document);
-    else{const r=document.documentElement;p=(r.requestFullscreen||r.webkitRequestFullscreen).call(r)}
-    if(p&&p.catch)p.catch(()=>msg("Full screen isn't allowed here."));
-  }catch(e){msg("Full screen isn't allowed here.")}
+let fsOn=false;
+function fsInfo(){if(!ed)return;$('fsInfo').textContent=ed.rot+'° · '+pct(ed.scale);$('fsChalk').textContent=ed.fx==='chalk'?'Show original':'Chalk lines'}
+function fsEnter(){
+  if(!ed||fsOn)return;
+  fsOn=true;stage.classList.add('fs');stage.classList.remove('bare');fsInfo();layout();
+  try{history.pushState({fs:1},'')}catch(e){}
+  try{const f=stage.requestFullscreen||stage.webkitRequestFullscreen;if(f){const p=f.call(stage);if(p&&p.catch)p.catch(()=>{})}}catch(e){}
+  setTimeout(layout,400);
 }
-function fsSync(){const on=!!fsEl();$('full').textContent=on?'Exit full screen':'Full screen';$('fsx').classList.toggle('hide',!on)}
-$('full').addEventListener('click',fsToggle);
-$('fsx').addEventListener('click',fsToggle);
+function fsExit(fromHistory){
+  if(!fsOn)return;
+  fsOn=false;stage.classList.remove('fs','bare');
+  try{if(fsEl()){const p=(document.exitFullscreen||document.webkitExitFullscreen).call(document);if(p&&p.catch)p.catch(()=>{})}}catch(e){}
+  if(!fromHistory)try{if(history.state&&history.state.fs)history.back()}catch(e){}
+  layout();setTimeout(layout,400);
+}
+function fsSync(){if(fsOn&&!fsEl()&&stage.dataset.wasFs)fsExit();stage.dataset.wasFs=fsEl()?'1':''}
+$('full').addEventListener('click',fsEnter);
+$('fsOut').addEventListener('click',()=>fsExit());
+addEventListener('popstate',()=>{if(fsOn)fsExit(true)});
 document.addEventListener('fullscreenchange',fsSync);document.addEventListener('webkitfullscreenchange',fsSync);
+document.querySelectorAll('[data-fr]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();change({rot:turn(ed.rot,+b.dataset.fr)});commit()}));
+document.querySelectorAll('[data-fz]').forEach(b=>b.addEventListener('click',e=>{e.stopPropagation();change({scale:clampS(ed.scale+(+b.dataset.fz))});commit()}));
+$('fsChalk').addEventListener('click',e=>{e.stopPropagation();change({fx:ed.fx==='chalk'?'':'chalk'});commit()});
+$('fsHide').addEventListener('click',e=>{e.stopPropagation();stage.classList.add('bare')});
+stage.addEventListener('click',()=>{if(fsOn&&stage.classList.contains('bare'))stage.classList.remove('bare')});
 
 function loadImg(src){return new Promise((res,rej)=>{const i=new Image();i.onload=()=>res(i);i.onerror=()=>rej(new Error("the image couldn't be loaded"));i.src=src})}
 async function bake(x){
@@ -628,7 +657,8 @@ $('del').addEventListener('click',async()=>{
 document.addEventListener('keydown',e=>{
   if(!ed)return;
   const t=e.target,typing=t.tagName==='INPUT'&&t.type!=='range';
-  if(e.key==='Escape'){if(!fsEl())closeEd();return}
+  if(e.key==='Escape'){if(fsOn)fsExit();else closeEd();return}
+  if(fsOn&&stage.classList.contains('bare')&&(e.key==='Enter'||e.key===' ')){e.preventDefault();stage.classList.remove('bare');return}
   if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='z'&&!typing){e.preventDefault();undo();return}
   if(typing||t.type==='range'||e.ctrlKey||e.metaKey||e.altKey)return;
   if(e.key==='ArrowLeft'){e.preventDefault();nav(-1)}
