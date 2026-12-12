@@ -92,20 +92,21 @@ body.locked .bar,body.locked .grid,body.locked #upBtn{display:none}
 <div id="drop" class="drop hide"><p>Drop images to add them</p></div>
 
 <style>
-.ed{position:fixed;top:0;right:0;bottom:0;left:0;z-index:20;background:var(--bg);display:flex;flex-direction:column}
+.ed{background:var(--bg);min-height:100vh}
+body.viewing header,body.viewing .bar,body.viewing .gate,body.viewing .grid{display:none!important}
 .edbar{display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
 .edbar input{flex:1;min-height:44px;font-size:17px;font-weight:600;border:1px solid transparent;border-radius:10px;padding:0 10px;background:transparent}
 .edbar input:hover{border-color:var(--line)}
 .edbar .nav{width:44px;padding:0;font-size:22px}
 .pos{font-size:14px;color:var(--mute);white-space:nowrap}
-.edbody{flex:1;display:grid;grid-template-columns:minmax(0,1fr) 340px;min-height:0}
-.stage{position:relative;overflow:auto;background:repeating-conic-gradient(var(--plate) 0 25%,var(--bg) 0 50%) 0 0/24px 24px}
+.edbody{display:grid;grid-template-columns:minmax(0,1fr) 340px;align-items:start}
+.stage{position:relative;position:sticky;top:0;height:calc(100vh - 66px);min-height:300px;overflow:auto;background:repeating-conic-gradient(var(--plate) 0 25%,var(--bg) 0 50%) 0 0/24px 24px}
 .stage:fullscreen{background-color:var(--bg)}
 .box{position:relative;min-width:100%;min-height:100%}
 #pic{position:absolute;left:50%;top:50%;max-width:none;transform:translate(-50%,-50%) rotate(var(--r,0deg));box-shadow:0 2px 18px rgb(0 0 0/.18)}
 #pic.spin{animation:sp 1.4s cubic-bezier(.55,0,.25,1)}
 @keyframes sp{from{transform:translate(-50%,-50%) rotate(var(--r,0deg))}to{transform:translate(-50%,-50%) rotate(calc(var(--r,0deg) + 360deg))}}
-.ctl{overflow:auto;padding:8px 20px 28px;border-left:1px solid var(--line)}
+.ctl{padding:8px 20px 40px;border-left:1px solid var(--line)}
 .ctl h2{font-size:15px;font-weight:600;margin:20px 0 4px}
 .row{display:flex;align-items:center;gap:10px}
 .row input[type=number]{width:5.5em}
@@ -123,7 +124,7 @@ body.locked .bar,body.locked .grid,body.locked #upBtn{display:none}
 [aria-pressed=true]{background:var(--ink);color:var(--bg);border-color:var(--ink)}
 .fxo{margin-top:8px}.fxo label{display:flex;justify-content:space-between;font-size:14px;color:var(--mute);margin-top:6px}.fxo label span{color:var(--ink);font-weight:600}
 .msg{font-size:14px;margin:12px 0 0;min-height:1.5em}
-@media(max-width:820px){.edbody{display:block;overflow:auto}.stage{height:50vh}.ctl{border:0;border-top:1px solid var(--line);overflow:visible}.pos{display:none}}
+@media(max-width:820px){.edbody{display:block}.stage{position:relative;height:55vh}.ctl{border:0;border-top:1px solid var(--line)}.pos{display:none}}
 </style>
 <div id="ed" class="ed hide" role="dialog" aria-modal="true" aria-label="View and edit image">
   <div class="edbar">
@@ -512,14 +513,16 @@ function persist(){
 function change(p){Object.assign(ed,p);sync();persist()}
 function commit(){const s=snap(ed);if(JSON.stringify(s)!==JSON.stringify(base)){hist.push(base);if(hist.length>60)hist.shift();base=s}$('undo').disabled=!hist.length}
 function undo(){if(!ed||!hist.length)return;base=hist.pop();Object.assign(ed,base);sync();persist()}
+let backY=0;
 function open(id){
+  if(!ed)backY=window.pageYOffset||0;
   const x=find(id);if(!x)return;
   if(ed&&ed.kind==='cloud')flush(ed.id);
   ed={...x};base=snap(ed);hist=[];lastId=id;delArm=false;clearTimeout(delT);
   pic.classList.remove('spin');pic.alt=x.name;lastFx=null;edFull='';pic.src=gridSrc(x);
   edImgP=fullSrc(x).then(u=>{if(ed&&ed.id===x.id){edFull=u;if(ed.fx!=='chalk')pic.src=u}return loadImg(u)});
   edImgP.catch(()=>{if(ed&&ed.id===x.id)msg("Couldn't load the full-size image. Check your connection.")});
-  $('ed').classList.remove('hide');document.body.style.overflow='hidden';
+  $('ed').classList.remove('hide');document.body.classList.add('viewing');window.scrollTo(0,0);
   $('del').textContent='Delete';
   $('full').classList.toggle('hide',!document.fullscreenEnabled);
   msg('');sync();
@@ -528,10 +531,11 @@ function open(id){
 function closeEd(){
   if(!ed)return;
   if(ed.kind==='cloud')flush(ed.id);
-  ed=null;$('ed').classList.add('hide');document.body.style.overflow='';
+  ed=null;$('ed').classList.add('hide');document.body.classList.remove('viewing');
   if(document.fullscreenElement)document.exitFullscreen().catch(()=>{});
   render();
-  const c=lastId&&grid.querySelector(`[data-id="${CSS.escape(lastId)}"]`);if(c)c.focus();
+  const c=lastId&&grid.querySelector(`[data-id="${CSS.escape(lastId)}"]`);if(c)try{c.focus({preventScroll:true})}catch(e){}
+  window.scrollTo(0,backY);
 }
 function nav(d){
   if(!ed)return;const S=shown();if(!S.length)return;
