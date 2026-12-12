@@ -8,17 +8,18 @@
 <link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=Archivo:wght@400;600;800&display=swap" rel="stylesheet">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#121212);--ink:light-dark(#141414,#f1f1f1);--mute:light-dark(#5a5a5a,#a8a8a8);--plate:light-dark(#f1efeb,#1e1e1e);--line:light-dark(#dedad3,#303030);--acc:light-dark(#c92c13,#ff6a4d);--band:#c42b12;--bad:light-dark(#b3261e,#ff8a80)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{color-scheme:light;--bg:#fff;--ink:#141414;--mute:#5a5a5a;--plate:#f1efeb;--line:#dedad3;--acc:#c92c13;--on-acc:#fff;--band:#c42b12;--bad:#b3261e}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#121212;--ink:#f1f1f1;--mute:#a8a8a8;--plate:#1e1e1e;--line:#303030;--acc:#ff6a4d;--on-acc:#141414;--bad:#ff8a80}}
+:root[data-theme=dark]{color-scheme:dark;--bg:#121212;--ink:#f1f1f1;--mute:#a8a8a8;--plate:#1e1e1e;--line:#303030;--acc:#ff6a4d;--on-acc:#141414;--bad:#ff8a80}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Archivo,system-ui,sans-serif;overflow-x:hidden;overflow-x:clip}
 button,input{font:inherit;color:inherit}
 button{min-height:44px;padding:0 16px;border-radius:10px;border:1px solid var(--line);background:var(--bg);cursor:pointer;font-weight:600}
 button:hover{border-color:var(--ink)}button:disabled{opacity:.45;cursor:default;border-color:var(--line)}
 input[type=number],input[type=search]{min-height:44px;font-size:16px;border:1px solid var(--line);border-radius:10px;padding:0 10px;background:var(--bg)}
 input[type=range]{accent-color:var(--acc);width:100%;height:44px;margin:0}
 :focus-visible{outline:3px solid var(--acc);outline-offset:2px}
-.pri{background:var(--acc);border-color:var(--acc);color:light-dark(#fff,#141414)}
+.pri{background:var(--acc);border-color:var(--acc);color:var(--on-acc)}
 .hide{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 </style>
@@ -26,15 +27,15 @@ input[type=range]{accent-color:var(--acc);width:100%;height:44px;margin:0}
 <body>
 
 <style>
-header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;padding:22px max(16px,calc(50% - 604px));background:var(--band);color:#fff}
-header h1{margin:0 auto 0 0;font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:800;letter-spacing:-.02em}
+header{display:flex;flex-wrap:wrap;align-items:center;gap:12px 16px;padding:22px 16px;padding:22px max(16px,calc(50% - 604px));background:var(--band);color:#fff}
+header h1{margin:0 auto 0 0;font-size:48px;font-size:clamp(32px,5vw,48px);line-height:1.05;font-weight:800;letter-spacing:-.02em}
 .cnt{font-size:15px;opacity:.9}
 .up{background:#fff;color:#141414;border-color:#fff}
 .up:hover{border-color:#141414}
 body.locked .bar,body.locked .grid,body.locked #upBtn{display:none}
-.gate{padding:56px max(16px,calc(50% - 604px)) 72px}
+.gate{padding:56px 16px 72px;padding:56px max(16px,calc(50% - 604px)) 72px}
 .gate div{max-width:520px}
-.gate h2{font-size:clamp(28px,4vw,40px);line-height:1.1;margin:0 0 12px;font-weight:800}
+.gate h2{font-size:40px;font-size:clamp(28px,4vw,40px);line-height:1.1;margin:0 0 12px;font-weight:800}
 .gate p{color:var(--mute);margin:0 0 24px;font-size:17px}
 .gate button{min-height:48px;padding:0 22px;font-size:16px}
 </style>
@@ -46,7 +47,7 @@ body.locked .bar,body.locked .grid,body.locked #upBtn{display:none}
 </header>
 
 <style>
-.bar{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;padding:20px max(16px,calc(50% - 604px)) 8px}
+.bar{display:flex;flex-wrap:wrap;gap:12px 28px;align-items:center;padding:20px 16px 8px;padding:20px max(16px,calc(50% - 604px)) 8px}
 .bar input[type=search]{width:min(100%,320px)}
 .zoom{display:flex;align-items:center;gap:12px;font-size:15px;color:var(--mute)}
 .zoom input{width:160px}
@@ -69,27 +70,29 @@ body.locked .bar,body.locked .grid,body.locked #upBtn{display:none}
 </section>
 
 <style>
-.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(var(--cell,230px),100%),1fr));gap:22px;padding:8px max(16px,calc(50% - 604px)) 56px;align-items:start}
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(var(--cell,230px),1fr));grid-template-columns:repeat(auto-fill,minmax(min(var(--cell,230px),100%),1fr));gap:22px;padding:8px 16px 56px;padding:8px max(16px,calc(50% - 604px)) 56px;align-items:start}
 .card{display:flex;flex-direction:column;padding:0;border:0;background:none;text-align:start;border-radius:12px;font-weight:400}
-.plate{aspect-ratio:1;background:var(--plate);border-radius:12px;display:grid;place-items:center;overflow:hidden;border:2px solid transparent}
+.plate{aspect-ratio:1;position:relative;background:var(--plate);border-radius:12px;display:grid;place-items:center;overflow:hidden;border:2px solid transparent}
 .card:hover .plate{border-color:var(--ink)}
 .plate img{width:90%;height:90%;object-fit:contain;transition:transform .3s}
 .cap{padding:8px 2px 0}
 .cap b{display:block;font-weight:600;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .cap small{color:var(--mute);font-size:13px}
-.add .plate{border:2px dashed var(--line);background:none;align-content:center;gap:4px;text-align:center;padding:16px}
+.add .plate{border:2px dashed var(--line);background:none}
+.addin{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;width:100%;height:100%;padding:16px}
+@supports not (aspect-ratio:1){.plate{display:block;height:0;padding-top:100%}.plate img{position:absolute;top:5%;left:5%}.addin{position:absolute;top:0;left:0}}
 .add:hover .plate{border-color:var(--acc)}
 .plus{font-size:44px;line-height:1;color:var(--acc);font-weight:400}
 .add small{color:var(--mute);font-size:13px}
 .broken{position:relative}.broken img{opacity:0}.broken::after{content:"Can't show this file";position:absolute;font-size:13px;color:var(--mute)}
 .none{grid-column:1/-1;color:var(--mute);margin:24px 0}
-.drop{position:fixed;inset:0;z-index:30;display:grid;place-items:center;background:color-mix(in srgb,var(--band) 88%,transparent);color:#fff;font-size:clamp(24px,4vw,40px);font-weight:800;pointer-events:none}
+.drop{position:fixed;top:0;right:0;bottom:0;left:0;z-index:30;display:grid;place-items:center;background:rgba(196,43,18,.9);color:#fff;font-size:40px;font-size:clamp(24px,4vw,40px);font-weight:800;pointer-events:none}
 </style>
 <main id="grid" class="grid" aria-label="Images"></main>
 <div id="drop" class="drop hide"><p>Drop images to add them</p></div>
 
 <style>
-.ed{position:fixed;inset:0;z-index:20;background:var(--bg);display:flex;flex-direction:column}
+.ed{position:fixed;top:0;right:0;bottom:0;left:0;z-index:20;background:var(--bg);display:flex;flex-direction:column}
 .edbar{display:flex;gap:8px;align-items:center;padding:10px 16px;border-bottom:1px solid var(--line)}
 .edbar input{flex:1;min-height:44px;font-size:17px;font-weight:600;border:1px solid transparent;border-radius:10px;padding:0 10px;background:transparent}
 .edbar input:hover{border-color:var(--line)}
@@ -411,7 +414,7 @@ function card(x){
 function render(){
   rq=0;
   const L=list(),S=shown(),sm=L===samples&&L.length>0,q=$('q').value.trim();
-  const add=canUp()?'<button class="card add" type="button"><span class="plate"><span class="plus">+</span><span>Add images</span><small>or drop or paste them here</small></span></button>':'';
+  const add=canUp()?'<button class="card add" type="button"><span class="plate"><span class="addin"><span class="plus">+</span><span>Add images</span><small>or drop or paste them here</small></span></span></button>':'';
   grid.innerHTML=add+S.map(card).join('')+(q&&!S.length?`<p class="none">No images match “${esc(q)}”.</p>`:'');
   $('sampleNote').classList.toggle('hide',!sm);
   $('count').textContent=sm||!L.length?'':L.length+(L.length===1?' image':' images');
